@@ -22,7 +22,8 @@ fi
 chmod 0644 /usr/share/myblue/source-commit
 
 chmod 0755 /usr/libexec/secureblue/verify-provenance /usr/bin/myblue-setup \
-  /usr/bin/myblue-opencode /usr/bin/myblue-agent-check \
+  /usr/bin/myblue-opencode /usr/bin/myblue-opencode-update \
+  /usr/bin/myblue-agent-check \
   /usr/libexec/myblue/luks-add-fido2-key.sh /usr/libexec/myblue/keyaudit.sh
 
 # Since Fedora 45 secureblue ships its policy in /usr/share/containers,

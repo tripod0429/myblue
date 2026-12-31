@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# Runs opencode plugin update inside the nono sandbox the `opencode-update`
+# alias starts (/etc/profile.d/myblue.sh, profile opencode-update from the
+# dotfiles). Like myblue-opencode, it starts a private server on a port the
+# profile allows, here 1455, and stops it on exit.
+set -euo pipefail
+
+# secureblue sets JavaScriptCoreUseJIT=0 globally; opencode's Bun needs the JIT for bun:ffi.
+unset JavaScriptCoreUseJIT
+
+# One password for the server and the CLI that talks to it.
+OPENCODE_PASSWORD=$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n')
+export OPENCODE_PASSWORD
+
+log=$(mktemp)
+server=
+cleanup() {
+  if [[ -n $server ]]; then
+    kill "$server" 2>/dev/null || true
+    wait "$server" 2>/dev/null || true
+  fi
+  rm -f "$log"
+}
+trap cleanup EXIT
+
+port=1455
+opencode serve --hostname 127.0.0.1 --port "$port" </dev/null >"$log" 2>&1 &
+server=$!
+
+for _ in {1..100}; do
+  if grep -q "listening on http://127.0.0.1:$port" "$log"; then
+    # Wait until the Tinfoil provider has actually finished loading before
+    # updating plugins.
+    loaded=
+    for _ in {1..50}; do
+      out=$(opencode plugin list --server "http://127.0.0.1:$port" 2>/dev/null || true)
+      if [[ $out == *@tinfoilsh/opencode-provider* ]]; then
+        loaded=1
+        break
+      fi
+      sleep 0.2
+    done
+    if [[ -z $loaded ]]; then
+      echo "myblue-opencode-update: @tinfoilsh/opencode-provider didn't load:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
+    status=0
+    opencode plugin update --server "http://127.0.0.1:$port" "$@" || status=$?
+    exit "$status"
+  fi
+  kill -0 "$server" 2>/dev/null || break
+  sleep 0.1
+done
+
+echo "myblue-opencode-update: opencode's server didn't start:" >&2
+cat "$log" >&2
+exit 1
